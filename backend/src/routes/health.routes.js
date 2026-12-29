@@ -12,6 +12,7 @@ router.get('/live', (req, res) => {
   const mem = process.memoryUsage();
   res.status(200).json({
     status: 'UP',
+    version: process.env.APP_VERSION || '1.1.0',
     uptimeSeconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
     pid: process.pid,
