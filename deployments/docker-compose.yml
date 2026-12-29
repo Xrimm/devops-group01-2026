@@ -32,9 +32,10 @@ services:
     build:
       context: ../backend
       target: runtime
-    image: ope-backend
+    image: ${IMAGE_PREFIX:-}order-api:${IMAGE_TAG:-1.1.0}
     restart: unless-stopped
     environment: &backend-env
+      APP_VERSION: ${IMAGE_TAG:-1.1.0}
       NODE_ENV: ${NODE_ENV}
       LOG_LEVEL: ${LOG_LEVEL}
       PORT: 3000
@@ -56,7 +57,7 @@ services:
     build:
       context: ../backend
       target: runtime
-    image: ope-backend
+    image: ${IMAGE_PREFIX:-}order-api:${IMAGE_TAG:-1.1.0}
     restart: unless-stopped
     command: ["node", "src/worker.js"]
     environment: *backend-env
@@ -74,7 +75,7 @@ services:
   frontend:
     build:
       context: ../frontend
-    image: ope-frontend
+    image: ${IMAGE_PREFIX:-}order-frontend:${IMAGE_TAG:-1.1.0}
     restart: unless-stopped
     ports:
       - "8080:80"
@@ -83,9 +84,65 @@ services:
         condition: service_healthy
     networks: [ope-net]
 
+  # ---------- Monitoring (port hanya di localhost) ----------
+  prometheus:
+    image: prom/prometheus:v3.13.6
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [ope-net]
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./monitoring/secrets:/etc/alertmanager/secrets:ro
+    ports:
+      - "127.0.0.1:9093:9093"
+    networks: [ope-net]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on: [prometheus]
+    networks: [ope-net]
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1
+    restart: unless-stopped
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks: [ope-net]
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    command: ["--path.procfs=/host/proc", "--path.sysfs=/host/sys"]
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    networks: [ope-net]
+
 networks:
   ope-net:
     driver: bridge
 
 volumes:
   pgdata:
+  promdata:

@@ -1,0 +1,30 @@
+groups:
+  - name: order-api
+    rules:
+      # CPU proses API. Node.js single-thread, jadi 100% = 1 core penuh.
+      - alert: HighCpuUtilization
+        expr: rate(ope_process_cpu_seconds_total{job="order-api"}[1m]) * 100 > 80
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU order-api di atas 80%"
+          description: "Nilai saat ini {{ $value | printf \"%.0f\" }}%. Lihat RUNBOOK.md bagian 4."
+
+      - alert: HighMemoryHeap
+        expr: ope_nodejs_heap_size_used_bytes{job="order-api"} > 850 * 1024 * 1024
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Heap order-api di atas 850 MB"
+          description: "Indikasi memory leak. Lihat RUNBOOK.md bagian 4."
+
+      - alert: ApiServiceDown
+        expr: up{job="order-api"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "order-api tidak bisa di-scrape"
+          description: "Cek docker compose ps dan logs api."

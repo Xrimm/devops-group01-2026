@@ -1,0 +1,76 @@
+name: CD Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build & Push ke GHCR
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      prefix: ${{ steps.meta.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tentukan versi dan prefix image
+        id: meta
+        run: |
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/" >> "$GITHUB_OUTPUT"
+      - name: Login GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build dan push
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          PREFIX: ${{ steps.meta.outputs.prefix }}
+        run: |
+          docker build --target runtime -t "${PREFIX}order-api:${VERSION}" ./backend
+          docker build -t "${PREFIX}order-frontend:${VERSION}" ./frontend
+          docker push "${PREFIX}order-api:${VERSION}"
+          docker push "${PREFIX}order-frontend:${VERSION}"
+
+  deploy:
+    name: Deploy SSH, Migrasi, Healthcheck
+    needs: publish
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Siapkan SSH
+        env:
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          HOST: ${{ secrets.SSH_HOST }}
+          USER_NAME: ${{ secrets.SSH_USER }}
+          VIA_CF: ${{ vars.SSH_VIA_CLOUDFLARE }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  HostKeyAlias %s\n' "$HOST" "$USER_NAME" "$HOST" > ~/.ssh/config
+          if [ "$VIA_CF" = "true" ]; then
+            curl -fsSL -o "$HOME/cloudflared" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+            chmod +x "$HOME/cloudflared"
+            printf '  ProxyCommand %s/cloudflared access ssh --hostname %%h\n' "$HOME" >> ~/.ssh/config
+          fi
+      - name: Deploy
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          PREFIX: ${{ needs.publish.outputs.prefix }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | ssh target "docker login ghcr.io -u '$ACTOR' --password-stdin"
+          ssh target "bash -s -- '$DEPLOY_PATH' '$VERSION' '$PREFIX'" < deployments/deploy.sh
+          ssh target "docker logout ghcr.io"

@@ -307,3 +307,12 @@ Analisis proteksi ganda: test yang gagal melindungi dari logika yang rusak, seda
 | (isi NIM) | Xrimm               | Backend Vitest (`feat/backend-vitest-ci`)       | (isi link PR) | andriyantoay595-art |
 | (isi NIM) | andriyantoay595-art | Quality Gate 70% (`feat/quality-gate-70`)       | (isi link PR) | RosanKelvino        |
 | (isi NIM) | RosanKelvino        | Badge & Failing PR (`feat/badge-and-demo-gate`) | (isi link PR) | obipranata2006      |
+
+## Arsitektur & Operasional (Pertemuan 14)
+
+Push/PR → CI & Vitest → DevSecOps Gate → Docker Build → GHCR → CD & Migrasi → Metrics & Alert
+
+- Workflow: [`ci.yml`](.github/workflows/ci.yml), [`devsecops.yml`](.github/workflows/devsecops.yml), [`cd.yml`](.github/workflows/cd.yml)
+- Monitoring: [`deployments/monitoring`](deployments/monitoring)
+- Operasional dan disaster recovery: [`RUNBOOK.md`](RUNBOOK.md)
+- Bukti pengujian: [`docs/evidence`](docs/evidence)
