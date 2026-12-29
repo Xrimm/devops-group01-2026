@@ -18,6 +18,7 @@ describe('Health & Operational Probes API (Integration)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.status).toBe('UP');
+      expect(res.body.version).toBeTypeOf('string');
       expect(res.body.uptimeSeconds).toBeTypeOf('number');
       expect(res.body.pid).toBeTypeOf('number');
       expect(res.body.memory).toHaveProperty('heapUsedMb');
