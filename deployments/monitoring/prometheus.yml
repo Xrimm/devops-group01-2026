@@ -16,6 +16,8 @@ scrape_configs:
     static_configs:
       - targets: ["api:3000"]
   - job_name: cadvisor
+    scrape_interval: 30s
+    scrape_timeout: 25s
     static_configs:
       - targets: ["cadvisor:8080"]
   - job_name: node-exporter
